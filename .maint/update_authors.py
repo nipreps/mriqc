@@ -342,7 +342,7 @@ def publication(
     aff_indexes = [
         ', '.join(
             [
-                '%d' % (affiliations.index(a) + 1)
+                str(affiliations.index(a) + 1)
                 for a in _aslist(author.get('affiliation', 'Unaffiliated'))
             ]
         )
@@ -356,11 +356,11 @@ def publication(
             file=sys.stderr,
         )
 
-    print('Authors (%d):' % len(hits))
+    print(f'Authors ({len(hits)}):')
     print(
         '{}.'.format('; '.join(
             [
-                '{} \\ :sup:`{}`\\ '.format(i['name'], idx)
+                f'{i["name"]} \\ :sup:`{idx}`\\ '
                 for i, idx in zip(hits, aff_indexes)
             ]
         ))
