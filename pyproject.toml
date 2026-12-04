@@ -247,7 +247,6 @@ skip = """
 ./docs/source/_static/example_anatreport.html"""
 
 [tool.ruff]
-exclude = [".maint/update_authors.py"]
 line-length = 99
 
 [tool.ruff.lint]
@@ -311,4 +310,5 @@ inline-quotes = "single"
 "mriqc/utils/debug.py" = ["A002", "T100"]
 
 [tool.ruff.format]
+exclude = [".maint/update_authors.py"]
 quote-style = "single"
