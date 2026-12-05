@@ -162,3 +162,6 @@ body {
 @media (max-width:500px){
     .chart-options p {display: block;}
 }
+.points-plot .point.subject-muted {
+    opacity: 0.2;
+}
