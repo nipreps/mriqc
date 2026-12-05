@@ -165,3 +165,7 @@ body {
 .points-plot .point.subject-muted {
     opacity: 0.2;
 }
+
+.points-plot .point.subject-active:not(.clipped) {
+    fill-opacity: 0.9;
+}
