@@ -44,6 +44,37 @@ report</h1>
         return a + b;
     };
 
+    function taskFromLabel(label) {
+        var match = /(?:^|_)task-([A-Za-z0-9]+)(?:_|$)/.exec(label);
+        return match ? match[1] : null;
+    }
+
+    var taskColors = null;
+    if ('{{ modality }}' === 'bold') {
+        var tasks = d3.set();
+        d3.selectAll('.csvdata').each(function() {
+            d3.csv.parse(this.textContent).forEach(function(row) {
+                var task = taskFromLabel(row.label);
+                if (task) tasks.add(task);
+            });
+        });
+        var taskNames = tasks.values().sort();
+        if (taskNames.length > 1) {
+            taskColors = (taskNames.length <= 10 ? d3.scale.category10() : d3.scale.category20())
+                .domain(taskNames);
+            var legendItems = d3.select('body').insert('ul', '.chart-wrapper')
+                .attr('id', 'task-legend')
+                .attr('aria-label', 'BOLD tasks')
+                .style('list-style', 'none')
+                .selectAll('li').data(taskNames).enter().append('li');
+            legendItems.append('span')
+                .attr('aria-hidden', 'true')
+                .style('color', taskColors)
+                .text('● ');
+            legendItems.append('span').text(function(task) { return task; });
+        }
+    }
+
     function plotData(group) {
         data = d3.csv.parse(d3.select("#data-csv" + group).text(), function(d) {
             return {
@@ -78,7 +109,11 @@ report</h1>
                 showPlot: true,
                 plotType: 20,
                 padding: 20,
-                showBeanLines: false
+                showBeanLines: false,
+                pointColor: taskColors && function(label) {
+                    var task = taskFromLabel(label);
+                    return task ? taskColors(task) : null;
+                }
             });
             chart1.renderBoxPlot();
             chart1.boxPlots.show({
