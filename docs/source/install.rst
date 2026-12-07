@@ -73,6 +73,11 @@ Otherwise, you can follow each software installation guide:
 `AFNI <https://afni.nimh.nih.gov/afni/doc/howto/0>`_,
 and `ANTs <http://stnava.github.io/ANTs/>`_.
 
+For diffusion MRI (DWI), also install
+`svht_denoise <https://github.com/rordenlab/svht_denoise>`_.
+After building it, make sure the ``svht_denoise`` executable is on ``$PATH``.
+The MRIQC container already includes this executable.
+
 .. warning::
 
     Please note that *MRIQC* 22.0.0 and later requires Freesurfer's *SynthStrip* tool.
