@@ -1372,6 +1372,7 @@ function makeDistroChart(settings) {
      * @param [options.showbeanLines=false] Options: no lines = false
      * @param [options.beanWidth=20] % width
      * @param [options.colors=chart default]
+     * @param [options.pointColor=null] Optional point color function taking a point label
      * @returns {*} The chart object
      *
      */
@@ -1388,6 +1389,7 @@ function makeDistroChart(settings) {
             showLines: false,//['median'],
             showBeanLines: false,
             beanWidth: 20,
+            pointColor: null,
             colors: null,
             padding: 0
         };
@@ -1606,7 +1608,10 @@ function makeDistroChart(settings) {
                             .append("circle")
                             .attr("class", "point")
                             .attr('r', dOpts.pointSize / 2)// Options is diameter, r takes radius so divide by 2
-                            .style("fill", chart.dataPlots.colorFunct(cName))
+                            .style("fill", function() {
+                                var label = chart.groupObjs[cName].labels[pt];
+                                return (dOpts.pointColor && dOpts.pointColor(label)) || chart.dataPlots.colorFunct(cName);
+                            })
                             .on("mouseover", function() {
                                 chart.objs.tooltip
                                     .style("display", null)
