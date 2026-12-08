@@ -162,3 +162,10 @@ body {
 @media (max-width:500px){
     .chart-options p {display: block;}
 }
+.points-plot .point.subject-muted {
+    opacity: 0.2;
+}
+
+.points-plot .point.subject-active:not(.clipped) {
+    fill-opacity: 0.9;
+}

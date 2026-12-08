@@ -1605,15 +1605,34 @@ function makeDistroChart(settings) {
                             })
                             .append("circle")
                             .attr("class", "point")
+                            .attr("data-subject", function() {
+                                var label = chart.groupObjs[cName].labels[pt];
+                                if (typeof label !== "string" || !label) return null;
+                                var subject = /^(sub-[A-Za-z0-9]+)(?:_|$)/.exec(label);
+                                return subject ? subject[1] : label;
+                            })
                             .attr('r', dOpts.pointSize / 2)// Options is diameter, r takes radius so divide by 2
                             .style("fill", chart.dataPlots.colorFunct(cName))
                             .on("mouseover", function() {
+                                var subject = this.getAttribute("data-subject");
+                                if (subject !== null) {
+                                    d3.selectAll(".points-plot .point")
+                                        .classed("subject-muted", function() {
+                                            return this.getAttribute("data-subject") !== subject;
+                                        })
+                                        .classed("subject-active", function() {
+                                            return this.getAttribute("data-subject") === subject;
+                                        });
+                                }
                                 chart.objs.tooltip
                                     .style("display", null)
                                     .style("left", (d3.event.pageX) + "px")
                                     .style("top", (d3.event.pageY - 28) + "px");
                             })
                             .on("mouseout", function () {
+                                d3.selectAll(".points-plot .point")
+                                    .classed("subject-muted", false)
+                                    .classed("subject-active", false);
                                 chart.objs.tooltip.style("display", "none");
                             })
                             .on("mousemove", pointHover(chart.groupObjs[cName].labels[pt], chart.groupObjs[cName].values[pt]))
