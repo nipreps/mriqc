@@ -22,7 +22,7 @@
 #
 from pathlib import Path
 
-import orjson
+import meteorjson as orjson
 from nipype.interfaces.base import (
     BaseInterfaceInputSpec,
     Bunch,

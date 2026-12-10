@@ -23,7 +23,7 @@
 import re
 from pathlib import Path
 
-import orjson as json
+import meteorjson as json
 import pandas as pd
 from nipype.interfaces.base import (
     BaseInterfaceInputSpec,
