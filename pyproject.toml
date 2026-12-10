@@ -26,7 +26,9 @@ dependencies = [
   "nitransforms >= 25.1",
   "niworkflows >= 1.15",
   "numpy >= 2.2",
-  "orjson",
+  # fork of orjson until patched
+  # See https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/
+  "meteorjson >=3.13",
   "pandas >= 2.3",
   "psutil",
   "pyarrow",

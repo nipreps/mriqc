@@ -25,7 +25,7 @@
 import logging
 from types import SimpleNamespace
 
-import orjson
+import meteorjson as orjson
 import requests
 
 from mriqc import config
