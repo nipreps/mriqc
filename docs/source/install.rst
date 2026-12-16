@@ -73,6 +73,13 @@ Otherwise, you can follow each software installation guide:
 `AFNI <https://afni.nimh.nih.gov/afni/doc/howto/0>`_,
 and `ANTs <http://stnava.github.io/ANTs/>`_.
 
+For diffusion-weighted imaging (DWI), *MRIQC* also requires
+`svht_denoise <https://github.com/rordenlab/svht_denoise#compiling>`__ to denoise the images.
+Add the directory containing the executable to your ``$PATH`` and check that
+you can run it from the same shell as ``mriqc``::
+
+  svht_denoise -help
+
 .. warning::
 
     Please note that *MRIQC* 22.0.0 and later requires Freesurfer's *SynthStrip* tool.
