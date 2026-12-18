@@ -297,6 +297,8 @@ def cjv(mu_wm, mu_gm, sigma_wm, sigma_gm):
     :abbr:`CNR (Contrast-to-Noise Ratio)` that is presented as a proxy for
     the :abbr:`INU (intensity non-uniformity)` artifact [Ganzetti2016]_.
     Lower is better.
+    If :math:`\text{CJV} = -1`, then the WM and GM means are equal and
+    the coefficient cannot be computed.
 
     .. math::
 
@@ -311,7 +313,11 @@ def cjv(mu_wm, mu_gm, sigma_wm, sigma_gm):
 
 
     """
-    return float((sigma_wm + sigma_gm) / abs(mu_wm - mu_gm))
+    contrast = abs(mu_wm - mu_gm)
+    if contrast == 0:
+        return -1.0
+
+    return float((sigma_wm + sigma_gm) / contrast)
 
 
 def fber(img, headmask, rotmask=None, decimals=4):

@@ -32,7 +32,7 @@ import pytest
 from scipy.stats import rice
 
 # from numpy.testing import allclose
-from ..anatomical import art_qi2
+from ..anatomical import art_qi2, cjv
 
 
 class GroundTruth:
@@ -125,3 +125,13 @@ def test_qi2_zero_background():
 
     value, _ = art_qi2(data, airmask, save_plot=False)
     assert value == 0.0
+
+
+def test_cjv():
+    """CJV follows its definition when WM and GM differ."""
+    assert cjv(600.0, 400.0, 30.0, 20.0) == pytest.approx(0.25)
+
+
+def test_cjv_equal_means():
+    """CJV is -1.0, not a ZeroDivisionError, when the WM and GM means are equal (gh-1531)."""
+    assert cjv(500.0, 500.0, 30.0, 20.0) == -1.0
