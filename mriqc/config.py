@@ -622,7 +622,7 @@ class workflow(_Config):
     analysis_level: Sequence[str] = ('participant',)
     """Level of analysis."""
     biggest_file_gb: dict[int] = 1
-    """Dictionary holding the size of largest file in GB (per modality)."""
+    """Dictionary holding the size of largest file in GB (per modality; for BOLD, in memory)."""
     deoblique: bool = False
     """Deoblique the functional scans during head motion correction preprocessing."""
     despike: bool = False
