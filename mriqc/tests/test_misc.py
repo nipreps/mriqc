@@ -59,6 +59,49 @@ def test_single_volume_anatomical(tmp_path):
     assert list(config.workflow.inputs['t1w']) == files[:1]
 
 
+def test_biggest_file_gb(tmp_path):
+    """Nodes reserve memory on the uncompressed size of one BOLD echo, or the DWI file size."""
+    from importlib import reload
+
+    from mriqc import config
+    from mriqc.utils.misc import initialize_meta_and_data
+
+    reload(config)
+
+    shape = (20, 20, 10, 15)
+    short = (20, 20, 10, 10)
+    bids_dir = tmp_path / 'ds'
+    paths = {
+        'single': bids_dir / 'sub-01' / 'func' / 'sub-01_task-rest_bold.nii.gz',
+        'echo1': bids_dir / 'sub-02' / 'func' / 'sub-02_task-rest_echo-1_bold.nii.gz',
+        'echo2': bids_dir / 'sub-02' / 'func' / 'sub-02_task-rest_echo-2_bold.nii.gz',
+        'dwi': bids_dir / 'sub-01' / 'dwi' / 'sub-01_dwi.nii.gz',
+    }
+    for name, path in paths.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = np.zeros(short if name == 'single' else shape, dtype='int16')
+        nb.Nifti1Image(data, np.eye(4)).to_filename(path)
+    (bids_dir / 'dataset_description.json').write_text(
+        '{"Name": "Example dataset", "BIDSVersion": "1.10.0"}'
+    )
+    files = {name: str(path) for name, path in paths.items()}
+
+    config.execution.output_dir = tmp_path / 'out'
+    config.execution.work_dir = tmp_path / 'work'
+    config.execution.bids_dir = bids_dir
+    config.execution.init()
+    config.loggers.init()
+
+    echoes = [files['echo1'], files['echo2']]
+    for bold, largest in (([files['single']], short), ([files['single'], echoes], shape)):
+        config.workflow.inputs = {'bold': bold, 'dwi': [files['dwi']]}
+        initialize_meta_and_data()
+        assert config.workflow.biggest_file_gb == {
+            'bold': pytest.approx(np.prod(largest) * 4 / 1024**3),
+            'dwi': pytest.approx(paths['dwi'].stat().st_size / 1024**3),
+        }
+
+
 def test_generate_tsv_stems(tmp_path):
     """The group table only gathers the IQM files with the given stems (#812, #1353)."""
     import pandas as pd

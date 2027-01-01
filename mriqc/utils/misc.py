@@ -32,6 +32,7 @@ import threading
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from functools import partial
+from math import prod
 from os import cpu_count
 from pathlib import Path
 
@@ -309,6 +310,7 @@ def _file_meta_and_size(
     files: list | str,
     volmin: int | None = 1,
     volmax: int | None = None,
+    in_memory: bool = False,
 ):
     """
     Identify the largest file size (allows multi-echo groups).
@@ -322,6 +324,9 @@ def _file_meta_and_size(
         Minimum number of volumes that inputs must have.
     volmax : :obj:`int`
         Maximum number of volumes that inputs must have.
+    in_memory : :obj:`bool`
+        Return the size of the series loaded as float32 instead of the size of the file,
+        which may be compressed.
 
     Returns
     -------
@@ -347,6 +352,7 @@ def _file_meta_and_size(
                 filename,
                 volmin=volmin,
                 volmax=volmax,
+                in_memory=in_memory,
             )
 
             # Add to output lists
@@ -356,7 +362,8 @@ def _file_meta_and_size(
             _valid_list.append(valid_i)
 
         valid = all(_valid_list) and len({_m['NumberOfVolumes'] for _m in metadata}) == 1
-        return metadata, _merge_entities(_bids_list), np.sum(_size_list), valid
+        # Nodes process echoes one by one: the largest one sets the memory they need
+        return metadata, _merge_entities(_bids_list), max(_size_list), valid
 
     with _LAYOUT_LOCK:
         metadata = config.execution.layout.get_metadata(files)
@@ -368,6 +375,8 @@ def _file_meta_and_size(
 
     try:
         nii = nb.load(files)
+        if in_memory:
+            size = max(size, prod(nii.shape) * 4 / (1024**3))
         nifti_len = nii.shape[3]
     except nb.filebasedimages.ImageFileError:
         nifti_len = None
@@ -391,6 +400,7 @@ async def _extract_meta_and_size(
     volmin: int | None = 1,
     volmax: int | None = None,
     max_concurrent: int = min(cpu_count(), 12),
+    in_memory: bool = False,
 ) -> tuple[list, list, list, list]:
     """
     Extract corresponding metadata and file size in GB.
@@ -406,6 +416,8 @@ async def _extract_meta_and_size(
         Maximum number of volumes that inputs must have.
     max_concurrent : :obj:`int`
         Maximum number of concurrent coroutines (files or multi-echo sets).
+    in_memory : :obj:`bool`
+        Extract the size of the series loaded as float32 instead of the size of the file.
 
     Returns
     -------
@@ -424,6 +436,7 @@ async def _extract_meta_and_size(
                     filename,
                     volmin=volmin,
                     volmax=volmax,
+                    in_memory=in_memory,
                 ),
                 semaphore,
             )
@@ -483,6 +496,10 @@ def initialize_meta_and_data(
         if mod in ('t1w', 't2w', 'flair'):
             volmax = 1
 
+        # BOLD nodes load the series uncompressed, so their memory is reserved on that size.
+        # The factors of the DWI nodes are relative to the size of the file.
+        in_memory = mod == 'bold'
+
         # Run extraction in a asyncio coroutine loop
         metadata, entities, size, valid = asyncio.run(
             _extract_meta_and_size(
@@ -490,6 +507,7 @@ def initialize_meta_and_data(
                 max_concurrent=max_concurrent,
                 volmin=volmin,
                 volmax=volmax,
+                in_memory=in_memory,
             )
         )
 
@@ -515,7 +533,8 @@ def initialize_meta_and_data(
 
         config.loggers.cli.log(
             25,
-            f"File size ('{mod}'): {_max_size:.2f}|{np.mean(size):.2f} GB [maximum|average].",
+            f"{'Size in memory' if in_memory else 'File size'} ('{mod}'): "
+            f'{_max_size:.2f}|{np.mean(size):.2f} GB [maximum|average].',
         )
 
 

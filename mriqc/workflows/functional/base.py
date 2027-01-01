@@ -134,7 +134,7 @@ def fmri_qc_workflow(name='funcMRIQC'):
     tsnr = pe.MapNode(
         TSNR(),
         name='compute_tsnr',
-        mem_gb=mem_gb * 2.5,
+        mem_gb=mem_gb * 4.5,
         iterfield=['in_file'],
     )
 
@@ -350,7 +350,7 @@ def compute_iqms(name='ComputeIQMs'):
     measures = pe.MapNode(
         FunctionalQC(),
         name='measures',
-        mem_gb=mem_gb * 3,
+        mem_gb=mem_gb * 3.5,
         n_procs=max(1, config.nipype.nprocs // 2),
         iterfield=['in_epi', 'in_hmc', 'in_tsnr', 'in_dvars', 'in_fwhm'],
     )
@@ -527,7 +527,7 @@ def hmc(name='fMRI_HMC', omp_nthreads=None):
     estimate_hm = pe.Node(
         get_hmc(estimate=True),
         name='estimate_hm',
-        mem_gb=mem_gb * 2.5,
+        mem_gb=mem_gb * 1.5,
     )
 
     # Compute the frame-wise displacement
