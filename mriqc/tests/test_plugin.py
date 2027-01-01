@@ -22,11 +22,13 @@
 #
 """Tests for the execution plugin."""
 
+import gc
 import getpass
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
 
-from mriqc.engine.plugin import report_crash
+from mriqc.engine.plugin import report_crash, run_node
 
 
 def test_report_crash_unnamed_uid(tmp_path, monkeypatch):
@@ -48,3 +50,26 @@ def test_report_crash_unnamed_uid(tmp_path, monkeypatch):
     crashfile = Path(report_crash(node, traceback=['Traceback (most recent call last):\n']))
     assert crashfile.is_file()
     assert '-UID' in crashfile.name
+
+
+def test_run_node_frees_cycles():
+    """Reference cycles that a node drops are freed before its worker takes the next node."""
+
+    class _Cycle:
+        def __init__(self):
+            self.cycle = self
+
+    freed = []
+
+    def _run(updatehash):
+        weakref.finalize(_Cycle(), freed.append, True)
+        return 'result'
+
+    gc.disable()
+    try:
+        result = run_node(SimpleNamespace(run=_run), updatehash=False, taskid=1)
+    finally:
+        gc.enable()
+
+    assert result['result'] == 'result'
+    assert freed == [True]

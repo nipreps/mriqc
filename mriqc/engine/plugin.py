@@ -75,6 +75,10 @@ def run_node(node, updatehash, taskid):
         crashfile = report_crash(node, traceback=tb)
         config.loggers.workflow.error(f'Node {node._id} (taskid={taskid}) crashed: {crashfile}')
 
+    # Workers are reused: free the reference cycles the node dropped (e.g., matplotlib
+    # figures holding a full BOLD series) before this worker takes the next node
+    gc.collect()
+
     # Return the result dictionary
     return result
 
