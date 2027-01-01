@@ -22,13 +22,15 @@
 #
 """Tests for the DWI interfaces."""
 
+import logging
 from pathlib import Path
 
 import nibabel as nb
 import numpy as np
 import pytest
 
-from mriqc.interfaces.diffusion import PIESNO, DWISummary
+from mriqc import config
+from mriqc.interfaces.diffusion import PIESNO, CorrectSignalDrift, DWISummary
 
 B_DICT = {0: [0, 9], 1000: [1, 2, 3, 4], 2000: [5, 6, 7, 8]}
 
@@ -84,3 +86,94 @@ def test_piesno(tmp_path, monkeypatch):
     sigma = PIESNO(in_file=str(in_file), n_channels=1).run().outputs.sigma
 
     assert sigma == pytest.approx(10.0, rel=0.05)
+
+
+@pytest.mark.parametrize('final_scale', [0.8, 1.25])
+def test_correct_signal_drift(tmp_path, monkeypatch, final_scale):
+    """Full DWI signal drift correction divides by the fitted drift curve, removing drift."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(config.loggers, 'interface', logging.getLogger('nipype.interface'))
+
+    n_vols = 10
+    b0_ixs = [0, 3, 6, 9]
+    bvals = [0 if i in b0_ixs else 1000 for i in range(n_vols)]
+    t = np.arange(n_vols, dtype=float)
+    drift = np.exp((np.log(final_scale) / (n_vols - 1)) * t)
+
+    mask = np.zeros((6, 6, 6), dtype=np.uint8)
+    mask[1:5, 1:5, 1:5] = 1
+    true_signal = np.array([1000.0 if b == 0 else 400.0 for b in bvals], dtype=np.float32)
+
+    raw = np.zeros((*mask.shape, n_vols), dtype=np.float32)
+    raw[mask > 0] = true_signal * drift
+
+    b0_file = tmp_path / 'sub-01_b0.nii.gz'
+    dwi_file = tmp_path / 'sub-01_dwi.nii.gz'
+    mask_file = tmp_path / 'sub-01_mask.nii.gz'
+    bval_file = tmp_path / 'sub-01_dwi.bval'
+
+    nb.Nifti1Image(raw[..., b0_ixs], np.eye(4)).to_filename(b0_file)
+    nb.Nifti1Image(raw, np.eye(4)).to_filename(dwi_file)
+    nb.Nifti1Image(mask, np.eye(4)).to_filename(mask_file)
+    np.savetxt(bval_file, bvals)
+
+    outputs = (
+        CorrectSignalDrift(
+            in_file=str(b0_file),
+            full_epi=str(dwi_file),
+            brainmask_file=str(mask_file),
+            b0_ixs=b0_ixs,
+            bval_file=str(bval_file),
+        )
+        .run()
+        .outputs
+    )
+
+    out_b0 = nb.load(outputs.out_file).get_fdata()
+    out_full = nb.load(outputs.out_full_file).get_fdata()
+
+    assert np.allclose(outputs.signal_drift, drift, rtol=1e-4)
+    assert np.allclose(outputs.b0_drift, drift[b0_ixs], atol=1e-4)
+    assert np.allclose(out_b0[mask > 0], 1000.0, rtol=1e-4)
+    assert np.allclose(out_full[mask > 0], true_signal, rtol=1e-4)
+    assert np.allclose(out_full[..., b0_ixs], out_b0, rtol=1e-4)
+
+
+def test_correct_signal_drift_int16_scaling(tmp_path, monkeypatch):
+    """Upscaling decaying int16 intensities above 32767 does not overflow."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(config.loggers, 'interface', logging.getLogger('nipype.interface'))
+
+    n_vols = 7
+    b0_ixs = [0, 3, 6]
+    bvals = [0 if i in b0_ixs else 1000 for i in range(n_vols)]
+    drift = np.exp((np.log(0.8) / (n_vols - 1)) * np.arange(n_vols, dtype=float))
+
+    # Brain voxels decay from 10000 to 8000; one bright voxel stays at 30000 at t=6,
+    # so drift correction raises it to 30000 / 0.8 = 37500 (> int16 max 32767)
+    raw = np.rint(10000.0 * drift).astype(np.int16)
+    data = np.broadcast_to(raw, (4, 4, 4, n_vols)).copy()
+    data[0, 0, 0, -1] = 30000
+
+    b0_file = tmp_path / 'sub-01_b0.nii.gz'
+    dwi_file = tmp_path / 'sub-01_dwi.nii.gz'
+    bval_file = tmp_path / 'sub-01_dwi.bval'
+
+    nb.Nifti1Image(data[..., b0_ixs], np.eye(4)).to_filename(b0_file)
+    nb.Nifti1Image(data, np.eye(4)).to_filename(dwi_file)
+    np.savetxt(bval_file, bvals)
+
+    outputs = (
+        CorrectSignalDrift(
+            in_file=str(b0_file),
+            full_epi=str(dwi_file),
+            b0_ixs=b0_ixs,
+            bval_file=str(bval_file),
+        )
+        .run()
+        .outputs
+    )
+
+    out_full = nb.load(outputs.out_full_file).get_fdata()
+    assert out_full[0, 0, 0, -1] == pytest.approx(37500.0, rel=1e-3)
+    assert np.allclose(out_full[2, 2, 2], 10000.0, rtol=1e-3)
