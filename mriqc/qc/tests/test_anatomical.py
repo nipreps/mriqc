@@ -32,7 +32,7 @@ import pytest
 from scipy.stats import rice
 
 # from numpy.testing import allclose
-from ..anatomical import art_qi2
+from ..anatomical import art_qi2, cjv
 
 
 class GroundTruth:
@@ -65,28 +65,28 @@ def gtruth():
     return GroundTruth()
 
 
-# @pytest.mark.parametrize("sigma", [0.01, 0.03, 0.05, 0.08, 0.12, 0.15, 0.20])
-# def test_cjv(sigma, rtol=0.1):
-#     size = (50, 50)
-#     test_data = np.ones(size)
-#     wmdata = np.zeros(size)
-#     gmdata = np.zeros(size)
-#     gmdata[:, :25] = 1
-#     wmdata[gmdata == 0] = 1
+@pytest.mark.parametrize('scalar_type', [float, np.float64])
+@pytest.mark.parametrize(('sigma_wm', 'sigma_gm'), [(5.0, 7.0), (0.0, 0.0)])
+def test_cjv_zero_contrast(scalar_type, sigma_wm, sigma_gm):
+    """Equal tissue intensities make CJV undefined, even with zero variation."""
+    with np.errstate(divide='raise', invalid='raise'):
+        value = cjv(scalar_type(100), scalar_type(100), sigma_wm, sigma_gm)
+    assert isinstance(value, float)
+    assert np.isnan(value)
 
-#     gm_mean = 200
-#     wm_mean = 600
-#     test_data[gmdata > 0] = gm_mean
-#     test_data[wmdata > 0] = wm_mean
 
-#     test_data[wmdata > .5] += np.random.normal(
-#         0.0, scale=sigma*wm_mean, size=test_data[wmdata > .5].shape)
-#     test_data[gmdata > .5] += np.random.normal(
-#         0.0, scale=sigma*gm_mean, size=test_data[gmdata > .5].shape)
-
-#     exp_cjv = sigma * (wm_mean + gm_mean) / (wm_mean - gm_mean)
-
-#     assert np.isclose(cjv(test_data, wmmask=wmdata, gmmask=gmdata), exp_cjv, rtol=rtol)
+@pytest.mark.parametrize(
+    ('mu_wm', 'mu_gm', 'sigma_wm', 'sigma_gm', 'expected'),
+    [
+        (600.0, 200.0, 20.0, 12.0, 0.08),
+        (200.0, 600.0, 12.0, 20.0, 0.08),
+        (600.0, 200.0, 0.0, 0.0, 0.0),
+        (1e-12, 0.0, 1.0, 1.0, 2e12),
+    ],
+)
+def test_cjv_nonzero_contrast(mu_wm, mu_gm, sigma_wm, sigma_gm, expected):
+    """Nonzero contrast retains the original formula, even for a small separation."""
+    assert cjv(mu_wm, mu_gm, sigma_wm, sigma_gm) == pytest.approx(expected)
 
 
 # @pytest.mark.parametrize("sigma", [0.02, 0.03, 0.05, 0.08, 0.12, 0.15, 0.2, 0.4, 0.5])

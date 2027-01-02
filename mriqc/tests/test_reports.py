@@ -123,3 +123,23 @@ def test_group_report(tmp_path, mod, table):
     fwhm = [line.strip().split(',') for line in html.splitlines() if line.startswith('fwhm_')]
     assert {row[0] for row in fwhm} == {'fwhm_avg', 'fwhm_x', 'fwhm_y', 'fwhm_z'}
     assert {row[-1] for row in fwhm} == {'vox'}
+
+
+@pytest.mark.parametrize('all_missing', [True, False])
+def test_group_report_missing_cjv(tmp_path, all_missing):
+    """Missing CJV values must never appear as a spurious zero in the plot."""
+    from mriqc.reports.group import gen_html
+
+    tsv = tmp_path / 'group_T1w.tsv'
+    values = ('', '', '') if all_missing else ('0.25', '', '0.0')
+    tsv.write_text(
+        'bids_name\tcjv\tcnr\n'
+        + ''.join(f'sub-{i:02d}_T1w\t{value}\t0.5\n' for i, value in enumerate(values, 1))
+    )
+    html = Path(gen_html(tsv, 'T1w', out_file=str(tmp_path / 'group.html'))).read_text()
+    cjv = [line.strip().split(',') for line in html.splitlines() if line.startswith('cjv,')]
+    if all_missing:
+        assert cjv == []
+    else:
+        assert cjv == [['cjv', '0.25', 'sub-01_T1w', ''], ['cjv', '0.0', 'sub-03_T1w', '']]
+    assert sum(line.startswith('cnr,') for line in html.splitlines()) == 3

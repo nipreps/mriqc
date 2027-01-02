@@ -219,6 +219,8 @@ class StructuralQC(SimpleInterface):
             stats['wm']['mad'],
             stats['gm']['mad'],
         )
+        if stats['wm']['median'] == stats['gm']['median']:
+            IFLOGGER.warning('CJV is undefined because GM and WM median intensities are equal.')
 
         # FWHM
         fwhm = np.array(self.inputs.in_fwhm[:3]) / np.array(imnii.header.get_zooms()[:3])

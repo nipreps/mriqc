@@ -279,8 +279,6 @@ def gen_html(csv_file, mod, csv_failed=None, out_file=None):
     # FLAIR shares the T2w IQMs
     QCGROUPS['FLAIR'] = QCGROUPS['T2w']
 
-    nPart = len(dataframe)
-
     failed = None
     if csv_failed is not None and op.isfile(csv_failed):
         config.loggers.cli.warning(f'Found failed-workflows table "{csv_failed}"')
@@ -302,12 +300,13 @@ def gen_html(csv_file, mod, csv_failed=None, out_file=None):
 
         for iqm in group:
             if iqm in datacols:
-                values = dataframe[[iqm]].values.ravel().tolist()
-                if values:
-                    dfdict['iqm'] += [iqm] * nPart
-                    dfdict['units'] += [units] * nPart
-                    dfdict['value'] += values
-                    dfdict['label'] += dataframe[['label']].values.ravel().tolist()
+                # An empty CSV value is interpreted as zero by the plot's JS parser.
+                # Omit missing observations, not the entire participant or IQM.
+                valid = dataframe.loc[dataframe[iqm].notna(), [iqm, 'label']]
+                dfdict['iqm'] += [iqm] * len(valid)
+                dfdict['units'] += [units] * len(valid)
+                dfdict['value'] += valid[iqm].tolist()
+                dfdict['label'] += valid['label'].tolist()
 
         # Save only if there are values
         if dfdict['value']:
