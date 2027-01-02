@@ -26,7 +26,7 @@ import nibabel as nb
 import numpy as np
 import pytest
 
-from mriqc.interfaces.anatomical import Harmonize, artifact_mask
+from mriqc.interfaces.anatomical import Harmonize, StructuralQC, artifact_mask
 
 
 def _write(path, data):
@@ -88,3 +88,72 @@ def test_artifact_mask_zero_mad():
 
     artmask = artifact_mask(imdata, airdata, np.ones(imdata.shape))
     assert not artmask.any()
+
+
+def test_structural_qc_zero_cjv_contrast(tmp_path, monkeypatch):
+    """Equal measured tissue medians do not prevent other IQMs being written."""
+    import orjson
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    from mriqc.interfaces.bids import IQMFileSink
+    from mriqc.utils.misc import generate_tsv
+
+    monkeypatch.chdir(tmp_path)
+    shape = (20, 20, 20)
+    seg = np.repeat(np.arange(4), 5)[:, None, None] * np.ones(shape)
+    # Every tissue has nonzero signal variation, and GM/WM share exactly the same
+    # intensity distribution. This reproduces the reported failure without patient data.
+    img = np.empty(shape)
+    for label, center in enumerate((10.0, 50.0, 100.0, 100.0)):
+        img[seg == label] = np.linspace(center - 5, center + 5, 2000)
+
+    source = tmp_path / 'ds' / 'sub-01' / 'anat' / 'sub-01_T1w.nii.gz'
+    source.parent.mkdir(parents=True)
+    in_file = _write(source, img)
+    pvms = [_write(tmp_path / f'pvm{label}.nii.gz', seg == label) for label in (1, 2, 3)]
+    result = (
+        StructuralQC(
+            in_file=in_file,
+            in_noinu=in_file,
+            in_segm=_write(tmp_path / 'seg.nii.gz', seg),
+            in_bias=_write(tmp_path / 'bias.nii.gz', np.ones(shape)),
+            head_msk=_write(tmp_path / 'head.nii.gz', seg > 0),
+            air_msk=_write(tmp_path / 'air.nii.gz', seg == 0),
+            rot_msk=_write(tmp_path / 'rot.nii.gz', np.zeros(shape)),
+            artifact_msk=_write(tmp_path / 'artifact.nii.gz', np.zeros(shape)),
+            in_pvms=pvms,
+            mni_tpms=pvms,
+            in_fwhm=[1.0, 1.0, 1.0],
+        )
+        .run()
+        .outputs
+    )
+    assert result.summary['wm']['median'] == result.summary['gm']['median']
+    assert result.summary['wm']['mad'] > 0
+    assert np.isnan(result.cjv)
+    assert result.cnr == 0.0
+    assert np.isfinite(result.efc)
+    assert np.isnan(result.out_qc['cjv'])
+
+    out_dir = tmp_path / 'out'
+    out_file = (
+        IQMFileSink(
+            in_file=in_file,
+            modality='T1w',
+            out_dir=str(out_dir),
+            root=result.out_qc,
+        )
+        .run()
+        .outputs.out_file
+    )
+    parquet = pd.read_parquet(out_file)
+    assert pd.isna(parquet.loc[0, 'cjv'])
+    assert parquet.loc[0, 'cnr'] == 0.0
+    assert pq.read_table(out_file)['cjv'].null_count == 1
+    # The optional Web API uploader uses orjson with OPT_SERIALIZE_NUMPY.
+    payload = orjson.dumps(parquet.to_dict(orient='records')[0], option=orjson.OPT_SERIALIZE_NUMPY)
+    assert orjson.loads(payload)['cjv'] is None
+    group, group_tsv = generate_tsv(out_dir, 'T1w')
+    assert pd.isna(group.loc[0, 'cjv'])
+    assert pd.isna(pd.read_csv(group_tsv, sep='\t').loc[0, 'cjv'])

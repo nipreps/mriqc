@@ -32,6 +32,7 @@ Measures based on noise measurements
   the optimization of :abbr:`INU (intensity non-uniformity)` correction algorithms.
   Higher values are related to the presence of heavy head motion and large
   :abbr:`INU (intensity non-uniformity)` artifacts. Lower values are better.
+  With no GM/WM intensity contrast, CJV is undefined and recorded as missing.
 
 .. _iqms_cnr:
 
@@ -307,11 +308,13 @@ def cjv(mu_wm, mu_gm, sigma_wm, sigma_gm):
     :param float sigma_wm: standard deviation of signal within white-matter mask.
     :param float sigma_gm: standard deviation of signal within gray-matter mask.
 
-    :return: the computed CJV
-
+    :return: the computed CJV, or NaN if the tissue intensities are equal
 
     """
-    return float((sigma_wm + sigma_gm) / abs(mu_wm - mu_gm))
+    contrast = abs(mu_wm - mu_gm)
+    if contrast == 0:
+        return float('nan')
+    return float((sigma_wm + sigma_gm) / contrast)
 
 
 def fber(img, headmask, rotmask=None, decimals=4):
